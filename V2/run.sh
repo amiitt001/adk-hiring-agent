@@ -19,14 +19,26 @@ source venv/bin/activate
 
 MODE="${1:-launcher}"
 
+if [ "$MODE" = "review" ]; then
+    shift
+    exec python3 review_service.py "$@"
+fi
+
 if [ "$MODE" = "launcher" ] || [ "$MODE" = "setup" ]; then
     echo "🔑 Starting API Key Setup Launcher on http://localhost:8888..."
     python3 launcher.py
     exit 0
 fi
 
-# Check process environment first, then .env.
-if [ -z "${GEMINI_API_KEY:-}" ] && [ -z "${GOOGLE_API_KEY:-}" ] \
+# Check process environment first, then .env (either Gemini API key or Vertex AI ADC).
+has_vertex_config() {
+    { [ -n "${GOOGLE_GENAI_USE_VERTEXAI:-}" ] && [ -n "${GOOGLE_CLOUD_PROJECT:-}" ]; } \
+    || { [ -f ".env" ] && grep -Eqi '^[[:space:]]*GOOGLE_GENAI_USE_VERTEXAI=(1|true|yes|on)[[:space:]]*$' .env 2>/dev/null \
+         && grep -Eq '^[[:space:]]*GOOGLE_CLOUD_PROJECT=.+' .env 2>/dev/null; }
+}
+
+if ! has_vertex_config \
+   && [ -z "${GEMINI_API_KEY:-}" ] && [ -z "${GOOGLE_API_KEY:-}" ] \
    && { [ ! -f ".env" ] || ! grep -Eq '^[[:space:]]*(GEMINI_API_KEY|GOOGLE_API_KEY)=.+' .env 2>/dev/null; }; then
     echo "--------------------------------------------------------"
     echo "⚠️  No valid GEMINI_API_KEY found in .env"
@@ -37,8 +49,11 @@ if [ -z "${GEMINI_API_KEY:-}" ] && [ -z "${GOOGLE_API_KEY:-}" ] \
 fi
 
 if [ "$MODE" = "web" ]; then
-    echo "Starting ADK Web UI on http://localhost:8080..."
-    adk web --port 8080 adk_agents
+    echo "Starting Hiring Review Server on http://127.0.0.1:8080..."
+    python3 -m uvicorn review_web:app --host 127.0.0.1 --port 8080
+elif [ "$MODE" = "dev" ]; then
+    echo "Starting private ADK Dev UI on http://127.0.0.1:8080..."
+    HOST=127.0.0.1 python3 -m uvicorn dev_web:app --host 127.0.0.1 --port 8080
 else
     echo "Starting ADK CLI..."
     adk run adk_agents/hiring_agent

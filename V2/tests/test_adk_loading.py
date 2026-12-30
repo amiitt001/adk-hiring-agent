@@ -18,7 +18,7 @@ class ADKLoadingTests(unittest.TestCase):
         self.assertEqual(loader.list_agents(), ["hiring_agent"])
         loaded = loader.load_agent("hiring_agent")
         self.assertEqual(loaded.name, "ConversationalHiringOrchestrator")
-        self.assertEqual(len(loaded.tools), 5)
+        self.assertEqual(len(loaded.tools), 4)
 
 
 if __name__ == "__main__":

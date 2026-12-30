@@ -1,6 +1,10 @@
 # The agents use ADK's public API; keep ADK on its 1.x API generation until an
 # intentional 2.x migration and compatibility test suite is completed.
-google-adk>=1.0,<2
+google-adk>=1.39.1,<2
 litellm>=1.84,<2
 python-dotenv>=1.0,<2
 requests>=2.31,<3
+PyMuPDF>=1.27,<2
+psycopg[binary]>=3.2,<4
+pydantic>=2.10,<3
+openai>=1.60,<3
