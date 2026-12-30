@@ -1,6 +1,7 @@
 """Exercise ADK model routing with synthetic responses and credentials."""
 
 import asyncio
+import json
 import unittest
 from unittest.mock import patch
 
@@ -26,6 +27,11 @@ class ModelFallbackTests(unittest.IsolatedAsyncioTestCase):
 
     def test_configuration(self):
         self.assertEqual(build_model("gemini-test", {}), "gemini-test")
+        self.assertEqual(build_model("gemini-test", {
+            "GOOGLE_GENAI_USE_VERTEXAI": "true",
+            "GOOGLE_CLOUD_PROJECT": "lostfound-ec39d",
+            "GEMINI_FALLBACK_KEYS": "backup",
+        }), "gemini-test")
         self.assertEqual(len(self.router.providers), 2)
         with patch("model_fallback.Client") as client:
             self.router.providers[1].api_client
@@ -75,6 +81,33 @@ class ModelFallbackTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ServerError):
                 await self.run_router()
         self.assertEqual(attempts, list(self.router.providers))
+
+    async def test_rejected_gemini_keys_fall_through_to_openai(self):
+        from google.adk.models.lite_llm import LiteLlm
+
+        router = build_model("gemini-test", {
+            "GEMINI_FALLBACK_KEYS": "backup", "MODEL_FALLBACKS": "openai/gpt-4.1-mini",
+        })
+        body = {"error": {"code": 400, "status": "INVALID_ARGUMENT", "details": [
+            {"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "API_KEY_INVALID"},
+        ]}}
+        errors = iter([body, {"message": json.dumps(body), "status": "Bad Request"}])
+        attempts = []
+
+        async def reject(provider, request, stream):
+            attempts.append(provider)
+            raise ClientError(400, next(errors))
+            yield
+
+        async def reply(provider, request, stream):
+            attempts.append(provider)
+            yield LlmResponse()
+
+        with patch.object(Gemini, "generate_content_async", reject), \
+                patch.object(LiteLlm, "generate_content_async", reply):
+            responses = [r async for r in router.generate_content_async(self.request)]
+        self.assertEqual(attempts, list(router.providers))
+        self.assertEqual(len(responses), 1)
 
     async def test_partial_stream_failure_does_not_replay(self):
         attempts = []

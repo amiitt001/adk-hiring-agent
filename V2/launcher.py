@@ -129,14 +129,11 @@ def start_adk_server():
             adk_process.kill()
             adk_process.wait(timeout=5)
 
-    venv_adk = os.path.join(PROJECT_DIR, "venv", "bin", "adk")
-
-    if os.path.exists(venv_adk):
-        cmd = [venv_adk, "web", "--host", HOST, "--port", str(ADK_PORT), "adk_agents"]
-        cwd = PROJECT_DIR
-    else:
-        cmd = ["adk", "web", "--host", HOST, "--port", str(ADK_PORT), "adk_agents"]
-        cwd = PROJECT_DIR
+    python = os.path.join(PROJECT_DIR, "venv", "bin", "python")
+    target = "dev_web:app" if HOST in ("127.0.0.1", "localhost", "::1") else "review_web:app"
+    cmd = [python if os.path.exists(python) else sys.executable, "-m", "uvicorn",
+           target, "--host", HOST, "--port", str(ADK_PORT)]
+    cwd = PROJECT_DIR
 
     env = os.environ.copy()
     env_info = read_env()
